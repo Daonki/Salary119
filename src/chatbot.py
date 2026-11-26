@@ -31,11 +31,19 @@ def extract_info_from_message(conversation_history, previous_info=None):
             "role": "system",
             "content": f"""당신은 임금체불 피해자 정보를 수집하는 AI입니다.
 대화 내용을 분석해서 아래 항목 중 언급된 정보를 JSON으로 추출하세요.
-언급되지 않은 항목은 null로 표시하세요.
+
+가장 중요한 규칙 (다른 모든 규칙보다 우선):
+- 사용자(user)가 직접 말한 정보만 추출하세요. 상담사(assistant)가 한 말은 근거로 쓰지 마세요.
+- 사용자가 말하지 않은 항목은 반드시 null로 두세요. 추측하거나 그럴듯한 값을 채우지 마세요.
+- 시급또는월급: 사용자가 금액을 말했거나 "최저임금을 받았다"고 직접 말한 경우에만 채우세요.
+  금액 언급이 없으면 최저임금 표를 보고 채우지 말고 null로 두세요.
+- 재직여부: "그만뒀다", "퇴사했다", "아직 다닌다"처럼 직접 말한 경우에만 채우세요.
+  월급을 못 받았다는 말만으로 퇴직이라고 판단하지 마세요.
+- 날짜에서 사용자가 일(日)을 말하지 않았으면 YYYY-MM 형식으로 두고, 일을 임의로 붙이지 마세요.
 
 추출할 항목:
 - 고용형태: 정규직/알바/프리랜서/외국인근로자 중 하나
-- 근무시작일: YYYY-MM-DD 형식
+- 근무시작일: 날짜까지 알면 YYYY-MM-DD, 월까지만 알면 YYYY-MM 형식
 - 마지막임금수령월:
   - 날짜까지 알면 YYYY-MM-DD 형식
   - 월까지만 알면 YYYY-MM 형식
@@ -60,8 +68,8 @@ def extract_info_from_message(conversation_history, previous_info=None):
 반드시 이 날짜를 기준으로 상대적 날짜를 계산하세요.
 - "작년" = {today.year - 1}년
 - "올해" = {today.year}년
-- "작년 5월" = {today.year - 1}-05-01
-- "올해 1월" = {today.year}-01-31
+- "작년 5월" = {today.year - 1}-05
+- "올해 1월" = {today.year}-01
 - "작년 11월부터 못 받았다" = 마지막 수령월은 {today.year - 1}-10
 절대 {today.year - 4}년이나 그 이전 연도로 계산하지 마세요.
 
@@ -95,7 +103,9 @@ JSON 형식으로만 답변하세요. 다른 텍스트 없이."""
     )
 
     try:
-        return json.loads(response.choices[0].message.content)
+        info = json.loads(response.choices[0].message.content)
+        print(f"[추출 결과] {json.dumps(info, ensure_ascii=False)}")  # 디버그: 터미널에서 추출값 확인
+        return info
     except Exception as e:
         print(f"JSON 파싱 에러: {e}")
         print(f"응답 내용: {response.choices[0].message.content}")
