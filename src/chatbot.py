@@ -25,7 +25,7 @@ REQUIRED_INFO = [
     "근로계약서여부"
 ]
 
-def extract_info_from_message(conversation_history):
+def extract_info_from_message(conversation_history, previous_info=None):
     messages = [
         {
             "role": "system",
@@ -89,7 +89,9 @@ JSON 형식으로만 답변하세요. 다른 텍스트 없이."""
     response = client.chat.completions.create(
         model="gpt-4o-mini",
         messages=messages,
-        temperature=0
+        temperature=0,
+        # 코드 블록(```json) 없이 순수 JSON만 받도록 강제 (감싸서 오면 파싱 실패 → 전부 None이 됐음)
+        response_format={"type": "json_object"}
     )
 
     try:
@@ -97,7 +99,8 @@ JSON 형식으로만 답변하세요. 다른 텍스트 없이."""
     except Exception as e:
         print(f"JSON 파싱 에러: {e}")
         print(f"응답 내용: {response.choices[0].message.content}")
-        return {item: None for item in REQUIRED_INFO}
+        # 실패해도 지금까지 모은 정보는 지우지 않고 유지
+        return previous_info or {item: None for item in REQUIRED_INFO}
 
 
 def get_next_response(conversation_history, collected_info):
@@ -175,6 +178,11 @@ if prompt := st.chat_input("메시지를 입력하세요..."):
 
     with st.chat_message("assistant"):
         with st.spinner("답변 생성 중..."):
+            # 방금 보낸 메시지까지 반영해서 정보를 먼저 추출한 뒤,
+            # 갱신된 정보로 다음 질문을 만든다 (순서가 반대면 방금 답한 항목을 다시 물어봄)
+            st.session_state.collected_info = extract_info_from_message(
+                st.session_state.messages, st.session_state.collected_info
+            )
             response = get_next_response(
                 st.session_state.messages,
                 st.session_state.collected_info
@@ -182,11 +190,6 @@ if prompt := st.chat_input("메시지를 입력하세요..."):
         st.markdown(response)
 
     st.session_state.messages.append({"role": "assistant", "content": response})
-
-    # AI가 완료 신호 보냈을 때만 정보 추출 및 완료 처리
-    # 매 메시지마다 정보 추출해서 세션 업데이트
-    collected_info = extract_info_from_message(st.session_state.messages)
-    st.session_state.collected_info = collected_info
 
     # AI가 완료 신호 보냈을 때 완료 처리
     if "정보 수집이 완료되었습니다" in response:
