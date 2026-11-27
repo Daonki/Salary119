@@ -45,10 +45,66 @@ def cosine_similarity(a, b): # 두 벡터가 얼마나 비슷한지 계산하는
 # np.dot — 두 벡터의 내적 계산, np.linalg.norm — 벡터의 크기 계산
 
 
-def search_law(query, top_k=5):
-    """관련 법령 조문 검색"""
+# 생활 용어 → 법률 용어 사전
+# 법 조문에는 생활 용어가 없어서(예: "주휴수당"이라는 단어가 법에 없음, 법은 "유급휴일"),
+# 질문에 생활 용어가 있으면 검색 전에 법률 용어를 덧붙인다.
+# 오른쪽 법률 용어는 모두 실제 조문 텍스트에 있는 단어만 사용 (조문에 없는 단어는 붙여도 검색에 도움이 안 됨)
+# 실험(experiments/compare_queries.py)에서 용어 차이로 실패한 사례만 넣음
+TERM_DICT = {
+    "주휴수당": "유급휴일 1주 소정근로시간 15시간",       # 근로기준법 제55조(휴일), 제18조③
+    "망해": "파산 대지급금",                             # 임금채권보장법 제7조 (조문에는 '도산'이 아니라 '파산')
+    "망했": "파산 대지급금",
+    "소송": "소액사건 소액사건심판",                      # 소액사건심판법
+}
+
+
+def expand_query(query):
+    """질문에 사전의 생활 용어가 있으면 대응하는 법률 용어를 뒤에 붙인다."""
+    extra = []
+    for term, legal in TERM_DICT.items():
+        if term in query and legal not in extra:
+            extra.append(legal)
+    return f"{query} ({' '.join(extra)})" if extra else query
+
+
+REFORMULATE_PROMPT = """당신은 한국 노동법 조문 검색을 돕는 도우미입니다.
+사용자의 질문을 법령 조문 검색에 쓸 검색어로 바꿔 주세요.
+
+검색 대상 법령: 근로기준법, 최저임금법, 근로자퇴직급여 보장법, 임금채권보장법, 소액사건심판법
+
+규칙:
+- 생활 용어나 구어체를 법령에서 실제로 쓰는 법률 용어로 바꾸세요. (예: 야근 수당 → 야간근로 가산임금)
+- 질문에 없는 사실(금액, 기간, 퇴직 여부, 회사 상황 등)을 지어내지 마세요.
+- 검색어만 공백으로 구분해 한 줄로 출력하세요. 설명이나 문장은 쓰지 마세요.
+- 검색어는 3~8개 단어로 하세요."""
+
+
+def reformulate_query(query):
+    """LLM으로 질문을 법률 용어 검색어로 바꾼 뒤, 원래 질문 뒤에 붙인다 (용어 사전과 같은 방식으로 덧붙임)."""
+    response = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[{"role": "system", "content": REFORMULATE_PROMPT},
+                  {"role": "user", "content": query}],
+        temperature=0,
+    )
+    keywords = response.choices[0].message.content.strip()
+    return f"{query} ({keywords})"
+
+
+def build_search_query(query, mode="dict"):
+    """검색어 만들기. mode: "raw"(질문 그대로) / "dict"(용어 사전) / "llm"(LLM 재구성)"""
+    if mode == "dict":
+        return expand_query(query)
+    if mode == "llm":
+        return reformulate_query(query)
+    return query
+
+
+def search_law(query, top_k=5, mode="dict"):
+    """관련 법령 조문 검색. mode로 검색어 보강 방식을 고른다 (기본: 용어 사전)"""
     embeddings, metadata = load_vectordb() # 저장된 벡터와 메타데이터 로드(저장된 299개 벡터를 불러옴
-    query_embedding = get_query_embedding(query) # 사용자 질문을 임베딩 벡터로 변환
+    search_query = build_search_query(query, mode)
+    query_embedding = get_query_embedding(search_query) # 보강한 질문을 임베딩 벡터로 변환
 
     # 전체 조문과 유사도 계산
     similarities = np.array([
