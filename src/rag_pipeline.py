@@ -58,13 +58,25 @@ TERM_DICT = {
 }
 
 
-def expand_query(query):
-    """질문에 사전의 생활 용어가 있으면 대응하는 법률 용어를 뒤에 붙인다."""
+def dict_terms(query):
+    """질문에 들어 있는 생활 용어에 대응하는 법률 용어 목록"""
     extra = []
     for term, legal in TERM_DICT.items():
         if term in query and legal not in extra:
             extra.append(legal)
+    return extra
+
+
+def expand_query(query):
+    """질문에 사전의 생활 용어가 있으면 대응하는 법률 용어를 뒤에 붙인다."""
+    extra = dict_terms(query)
     return f"{query} ({' '.join(extra)})" if extra else query
+
+
+def add_dict_terms(search_query, query):
+    """이미 만든 검색어(예: LLM 재구성 결과) 뒤에 사전 용어를 덧붙인다."""
+    extra = dict_terms(query)
+    return f"{search_query} ({' '.join(extra)})" if extra else search_query
 
 
 REFORMULATE_PROMPT = """당신은 한국 노동법 조문 검색을 돕는 도우미입니다.
@@ -92,11 +104,14 @@ def reformulate_query(query):
 
 
 def build_search_query(query, mode="dict"):
-    """검색어 만들기. mode: "raw"(질문 그대로) / "dict"(용어 사전) / "llm"(LLM 재구성)"""
+    """검색어 만들기. mode: "raw"(질문 그대로) / "dict"(용어 사전) / "llm"(LLM 재구성) / "dict+llm"(둘 다)"""
     if mode == "dict":
         return expand_query(query)
     if mode == "llm":
         return reformulate_query(query)
+    if mode == "dict+llm":
+        # LLM은 표현이 다양한 구어체에, 사전은 법 특유의 용어(주휴수당→유급휴일)에 강해서 같이 쓴다
+        return add_dict_terms(reformulate_query(query), query)
     return query
 
 
