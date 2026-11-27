@@ -65,11 +65,15 @@ def search_law(query, top_k=5):
 
     results = []
     for idx in top_indices:
+        meta = metadata[idx]["metadata"]
+        # 가지번호가 있으면 "제43조의8"처럼 붙인다 (빠지면 제43조와 제43조의8이 같은 번호로 보임)
+        조문표시 = f"제{meta['조문번호']}조" + (f"의{meta['가지번호']}" if meta.get("가지번호") else "")
         results.append({
             "score": float(similarities[idx]),
             "id": metadata[idx]["id"],
             "법령명": metadata[idx]["metadata"]["법령명"],
             "조문번호": metadata[idx]["metadata"]["조문번호"],
+            "조문표시": 조문표시,
             "조문제목": metadata[idx]["metadata"]["조문제목"],
             "text": metadata[idx]["text"]
         })
@@ -81,7 +85,7 @@ def generate_response(query, search_results):
     """검색된 법령을 바탕으로 GPT 답변 생성"""
     context = ""
     for r in search_results:
-        context += f"[{r['법령명']} 제{r['조문번호']}조 {r['조문제목']}]\n{r['text']}\n\n"
+        context += f"[{r['법령명']} {r['조문표시']} {r['조문제목']}]\n{r['text']}\n\n"
         # 검색된 조문들을 답변 생성에 활용할 수 있도록 하나의 문자열로 합침. 각 조문은 법령명, 조문번호, 조문제목, 조문텍스트로 구성되어 있음
 
     prompt = f"""당신은 임금체불 피해 근로자를 돕는 AI 법률 어시스턴트입니다.
@@ -115,7 +119,7 @@ if __name__ == "__main__":
 
     print("\n[검색된 법령]")
     for r in results:
-        print(f"  - {r['법령명']} 제{r['조문번호']}조 {r['조문제목']} (유사도: {r['score']:.3f})")
+        print(f"  - {r['법령명']} {r['조문표시']} {r['조문제목']} (유사도: {r['score']:.3f})")
 
     print("\n[AI 답변 생성 중...]")
     answer = generate_response(query, results)

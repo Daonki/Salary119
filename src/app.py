@@ -44,7 +44,7 @@ if step == "1단계: 상황 입력 및 법령 검색":
 
             st.subheader("📚 관련 법령")
             for r in results:
-                with st.expander(f"{r['법령명']} 제{r['조문번호']}조 {r['조문제목']} (유사도: {r['score']:.3f})"):
+                with st.expander(f"{r['법령명']} {r['조문표시']} {r['조문제목']} (유사도: {r['score']:.3f})"):
                     st.write(r['text'])
 
             with st.spinner("AI 대응 가이드 생성 중..."):
